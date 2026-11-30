@@ -545,6 +545,70 @@ button.outline:hover {
   gap: 16px;
 }
 
+.payment-option.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: #f8fafc;
+}
+
+.payment-option.disabled:hover {
+  border-color: #e5e7eb;
+}
+
+.payment-option p.payment-unavailable {
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.payment-note {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+/* ---- Kết quả thanh toán VNPay ---- */
+.payment-result h1 {
+  margin-bottom: 8px;
+}
+
+.payment-result > p {
+  color: #555;
+}
+
+.payment-result.success h1 {
+  color: #15803d;
+}
+
+.payment-result.error h1 {
+  color: #b91c1c;
+}
+
+.payment-result .order-card {
+  margin: 18px 0;
+}
+
+.payment-result .payment-actions {
+  flex-wrap: wrap;
+}
+
+.payment-pending {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+.payment-code {
+  color: #b91c1c;
+  font-size: 14px;
+}
+
 .pm-method {
   color: #555;
   font-size: 14px;

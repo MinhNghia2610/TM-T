@@ -24,8 +24,7 @@ export default function Payment() {
   }, [user, orderId]);
 
   useEffect(() => {
-    fetch("/api/payment-methods")
-      .then((r) => r.json())
+    api("/payment-methods")
       .then((d) => setMethods(d.methods || []))
       .catch(() => setMethods([]));
   }, []);
@@ -35,17 +34,27 @@ export default function Payment() {
       setError("Vui lòng chọn một phương thức thanh toán.");
       return;
     }
+    const method = methods.find((m) => m.code === selected);
+    if (method && method.available === false) {
+      setError("Phương thức này chưa được cấu hình trên server.");
+      return;
+    }
     setError("");
     setPaying(true);
     try {
-      await api(`/orders/${orderId}/pay`, {
+      const data = await api(`/orders/${orderId}/pay`, {
         method: "POST",
         body: { method: selected },
       });
+      // VNPay trả về URL cổng thanh toán: chuyển hẳn trình duyệt sang đó.
+      // Đơn chỉ được đánh dấu đã trả khi VNPay gọi lại server kèm chữ ký hợp lệ.
+      if (data.paymentUrl) {
+        window.location.assign(data.paymentUrl);
+        return;
+      }
       navigate("/orders");
     } catch (err) {
       setError(err.message);
-    } finally {
       setPaying(false);
     }
   }
@@ -102,39 +111,63 @@ export default function Payment() {
       <h2>Chọn phương thức thanh toán</h2>
 
       <div className="payment-methods">
-        {methods.map((m) => (
-          <label
-            key={m.code}
-            className={`payment-option ${selected === m.code ? "selected" : ""}`}
-          >
-            <input
-              type="radio"
-              name="payment-method"
-              value={m.code}
-              checked={selected === m.code}
-              onChange={() => setSelected(m.code)}
-            />
-            <div className="grow">
-              <strong>{m.label}</strong>
-              <p>{m.description}</p>
-              {m.bank && (
-                <p className="bank-info">
-                  Ngân hàng: {m.bank.bankLabel} — STK: {m.bank.accountNumber} — {m.bank.accountName}
-                  <br />
-                  Chi nhánh: {m.bank.branch}
-                </p>
-              )}
-            </div>
-          </label>
-        ))}
+        {methods.map((m) => {
+          const disabled = m.available === false;
+          return (
+            <label
+              key={m.code}
+              className={`payment-option ${selected === m.code ? "selected" : ""} ${
+                disabled ? "disabled" : ""
+              }`}
+            >
+              <input
+                type="radio"
+                name="payment-method"
+                value={m.code}
+                checked={selected === m.code}
+                disabled={disabled}
+                onChange={() => setSelected(m.code)}
+              />
+              <div className="grow">
+                <strong>{m.label}</strong>
+                <p>{m.description}</p>
+                {m.bank && (
+                  <p className="bank-info">
+                    Ngân hàng: {m.bank.bankLabel} — STK: {m.bank.accountNumber} — {m.bank.accountName}
+                    <br />
+                    Chi nhánh: {m.bank.branch}
+                  </p>
+                )}
+                {disabled && (
+                  <p className="payment-unavailable">
+                    Chưa cấu hình VNPay trên server (thiếu VNPAY_TMN_CODE / VNPAY_HASH_SECRET).
+                  </p>
+                )}
+              </div>
+            </label>
+          );
+        })}
       </div>
 
+      {selectedMethod && selectedMethod.redirect && (
+        <p className="payment-note">
+          Bạn sẽ được chuyển sang cổng thanh toán VNPay. Sau khi trả tiền, trình duyệt
+          quay về trang kết quả của cửa hàng.
+        </p>
+      )}
+
       <div className="payment-actions">
-        <button className="primary" disabled={paying} onClick={confirmPay}>
+        <button
+          className="primary"
+          disabled={paying || (selectedMethod && selectedMethod.available === false)}
+          onClick={confirmPay}
+        >
           {paying
             ? "Đang xử lý..."
             : selectedMethod && selectedMethod.code === "COD"
             ? "Đặt hàng COD (xác nhận)"
+            : selectedMethod && selectedMethod.code === "VNPAY"
+            ? "Thanh toán qua VNPay"
             : "Xác nhận thanh toán"}
         </button>
         <Link to="/orders">Huỷ và quay lại</Link>

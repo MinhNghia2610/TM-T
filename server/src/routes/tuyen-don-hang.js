@@ -2,6 +2,7 @@ const { ObjectId } = require("mongodb");
 const { getDb } = require("../co-so-du-lieu");
 const { sendJson } = require("../lib/http");
 const { PAYMENT_METHODS, isValidMethod, getMethod } = require("./danh-muc-thanh-toan");
+const { isVnpayConfigured, buildPaymentUrl, getClientIp } = require("../lib/vnpay");
 
 module.exports.register = function register(router) {
   // POST /api/orders  { items: [{ productId, qty }] }  (cần đăng nhập)
@@ -103,12 +104,13 @@ module.exports.register = function register(router) {
     { auth: true }
   );
 
-  // POST /api/orders/:id/pay  { method: "COD" | "CASH" | "BANK_TRANSFER" | "CARD" }  (cần đăng nhập)
-  // Mô phỏng thanh toán: đánh dấu đơn là đã trả tiền nếu thuộc đúng chủ đơn.
+  // POST /api/orders/:id/pay  { method: "COD" | "CASH" | "BANK_TRANSFER" | "VNPAY" | "CARD" }  (cần đăng nhập)
+  // COD: chuyển sang chờ giao hàng. VNPAY: trả URL cổng thanh toán, chỉ cập nhật đơn
+  // qua callback có chữ ký. Các phương thức còn lại vẫn mô phỏng như trước.
   router.add(
     "POST",
     "/api/orders/:id/pay",
-    async ({ res, params, body, user }) => {
+    async ({ req, res, params, body, user }) => {
       const method = String((body && body.method) || "").toUpperCase();
       if (!isValidMethod(method)) {
         return sendJson(res, 400, {
@@ -136,10 +138,45 @@ module.exports.register = function register(router) {
         return sendJson(res, 409, { message: "Đơn hàng đã được thanh toán rồi" });
       }
 
+      // VNPay: trả về URL để client chuyển trình duyệt sang cổng.
+      // Đơn hàng chỉ được đánh dấu đã trả ở /api/vnpay/return hoặc /api/vnpay/ipn
+      // sau khi chữ ký và số tiền được kiểm tra.
+      if (method === "VNPAY") {
+        if (!isVnpayConfigured()) {
+          return sendJson(res, 503, {
+            message:
+              "VNPay chưa được cấu hình trên server (thiếu VNPAY_TMN_CODE / VNPAY_HASH_SECRET)",
+          });
+        }
+
+        const paymentUrl = buildPaymentUrl(order, getClientIp(req));
+        const initiatedAt = new Date();
+        await db.collection("orders").updateOne(
+          { _id: orderId, userId: user.userId, paid: false },
+          {
+            $set: {
+              paymentMethod: method,
+              "vnpay.txnRef": String(order._id),
+              "vnpay.initiatedAt": initiatedAt,
+            },
+          }
+        );
+
+        return sendJson(res, 200, {
+          paymentUrl,
+          order: {
+            _id: String(order._id),
+            items: order.items,
+            total: order.total,
+            status: order.status,
+            paid: false,
+            paymentMethod: method,
+          },
+        });
+      }
+
       // COD: chưa thu tiền ngay, đơn chuyển sang trạng thái chờ giao hàng.
       // Các phương thức còn lại: mô phỏng cổng thanh toán luôn thành công.
-      // Khi gắn cổng thật (Stripe/MoMo/VNPay...), thay khối này bằng lời gọi cổng,
-      // chỉ cập nhật đơn khi cổng trả về thành công.
       const paidAt = new Date();
 
       if (method === "COD") {
@@ -166,9 +203,7 @@ module.exports.register = function register(router) {
         });
       }
 
-      // Ở đây mô phỏng cổng thanh toán luôn thành công.
-      // Khi gắn cổng thật (Stripe/MoMo/VNPay...), thay khối này bằng lời gọi cổng,
-      // chỉ cập nhật đơn khi cổng trả về thành công.
+      // Các phương thức mô phỏng: luôn thành công ngay.
       await db
         .collection("orders")
         .updateOne(
@@ -197,7 +232,13 @@ module.exports.register = function register(router) {
     "GET",
     "/api/payment-methods",
     async ({ res }) => {
-      sendJson(res, 200, { methods: PAYMENT_METHODS });
+      // available=false: phương thức có trong danh mục nhưng server chưa cấu hình
+      // (ví dụ VNPay thiếu khoá) — client hiển thị mờ và không cho chọn.
+      const methods = PAYMENT_METHODS.map((method) => ({
+        ...method,
+        available: method.code === "VNPAY" ? isVnpayConfigured() : true,
+      }));
+      sendJson(res, 200, { methods });
     }
   );
 

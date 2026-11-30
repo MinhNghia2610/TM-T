@@ -9,12 +9,14 @@ const adminRoutes = require("./routes/tuyen-quan-tri");
 const authRoutes = require("./routes/tuyen-xac-thuc");
 const productRoutes = require("./routes/tuyen-san-pham");
 const orderRoutes = require("./routes/tuyen-don-hang");
+const vnpayRoutes = require("./routes/tuyen-vnpay");
 
 const router = createRouter();
 authRoutes.register(router);
 productRoutes.register(router);
 productRoutes.registerAdmin(router);
 orderRoutes.register(router);
+vnpayRoutes.register(router);
 adminRoutes.registerAdminRoutes(router);
 
 const server = http.createServer(async (req, res) => {

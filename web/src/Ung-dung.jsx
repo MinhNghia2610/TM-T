@@ -6,6 +6,7 @@ import ProductDetail from "./pages/trang-chi-tiet-san-pham.jsx";
 import Cart from "./pages/trang-gio-hang.jsx";
 import Orders from "./pages/trang-don-hang.jsx";
 import Payment from "./pages/trang-thanh-toan.jsx";
+import VnpayResult from "./pages/trang-ket-qua-vnpay.jsx";
 import Login from "./pages/trang-dang-nhap.jsx";
 import AdminLayout from "./admin/khung-quan-tri.jsx";
 import AdminDashboard from "./admin/trang-tong-quan.jsx";
@@ -24,6 +25,8 @@ export default function App() {
           <Route path="/product/:id" element={<ProductDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/orders" element={<Orders />} />
+          {/* Đặt trước /payment/:orderId để "result" không bị coi là mã đơn */}
+          <Route path="/payment/result" element={<VnpayResult />} />
           <Route path="/payment/:orderId" element={<Payment />} />
           <Route path="/login" element={<Login />} />
           {/* Module quản trị riêng: layout + các trang con, chỉ admin vào được */}

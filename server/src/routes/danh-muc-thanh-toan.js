@@ -26,6 +26,14 @@ const PAYMENT_METHODS = [
     },
   },
   {
+    code: "VNPAY",
+    label: "VNPay (ATM / QR / thẻ quốc tế)",
+    description:
+      "Chuyển sang cổng thanh toán VNPay. Sau khi trả tiền, bạn được đưa về trang kết quả của cửa hàng.",
+    instant: true,
+    redirect: true, // cần chuyển trình duyệt sang cổng thanh toán
+  },
+  {
     code: "CARD",
     label: "Thẻ (Visa/Master/NapAS)",
     description: "Thanh toán bằng thẻ điện thoại/điện tử (mô phỏng).",

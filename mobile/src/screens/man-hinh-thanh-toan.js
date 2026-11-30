@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ export default function PaymentScreen({ orderId, onDone }) {
   const [methods, setMethods] = useState([]);
   const [selected, setSelected] = useState(null); // code của phương thức đang chọn
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [paying, setPaying] = useState(false);
 
   useEffect(() => {
@@ -35,10 +37,36 @@ export default function PaymentScreen({ orderId, onDone }) {
       setError("Vui lòng chọn một phương thức thanh toán.");
       return;
     }
+    const method = methods.find((m) => m.code === selected);
+    if (method && method.available === false) {
+      setError("Phương thức này chưa được cấu hình trên server.");
+      return;
+    }
     setError("");
+    setNotice("");
     setPaying(true);
     try {
-      await api(`/orders/${orderId}/pay`, { method: "POST", body: { method: selected } });
+      const data = await api(`/orders/${orderId}/pay`, {
+        method: "POST",
+        body: { method: selected },
+      });
+
+      // VNPay: mở cổng thanh toán bằng trình duyệt của máy.
+      // Đơn chỉ được đánh dấu đã trả khi VNPay gọi lại server kèm chữ ký hợp lệ,
+      // nên sau khi thanh toán khách quay lại và mở lại đơn để xem trạng thái.
+      if (data.paymentUrl) {
+        setPaying(false);
+        try {
+          await Linking.openURL(data.paymentUrl);
+          setNotice(
+            "Đã mở cổng VNPay trong trình duyệt. Hoàn tất thanh toán rồi quay lại ứng dụng và mở lại đơn hàng để xem trạng thái."
+          );
+        } catch {
+          setError("Không mở được cổng thanh toán. Vui lòng thử lại.");
+        }
+        return;
+      }
+
       onDone();
     } catch (err) {
       setError(err.message);
@@ -94,22 +122,41 @@ export default function PaymentScreen({ orderId, onDone }) {
 
       <Text style={styles.section}>Chọn phương thức thanh toán</Text>
 
-      {methods.map((m) => (
-        <TouchableOpacity
-          key={m.code}
-          style={[styles.method, selected === m.code && styles.methodActive]}
-          onPress={() => setSelected(m.code)}
-        >
-          <Text style={styles.methodLabel}>{m.label}</Text>
-          <Text style={styles.methodDesc}>{m.description}</Text>
-          {m.bank ? (
-            <Text style={styles.bankInfo}>
-              {m.bank.bankLabel} — STK: {m.bank.accountNumber} — {m.bank.accountName}{"\n"}
-              Chi nhánh: {m.bank.branch}
-            </Text>
-          ) : null}
-        </TouchableOpacity>
-      ))}
+      {methods.map((m) => {
+        const disabled = m.available === false;
+        return (
+          <TouchableOpacity
+            key={m.code}
+            disabled={disabled}
+            style={[
+              styles.method,
+              selected === m.code && styles.methodActive,
+              disabled && styles.methodDisabled,
+            ]}
+            onPress={() => setSelected(m.code)}
+          >
+            <Text style={styles.methodLabel}>{m.label}</Text>
+            <Text style={styles.methodDesc}>{m.description}</Text>
+            {m.bank ? (
+              <Text style={styles.bankInfo}>
+                {m.bank.bankLabel} — STK: {m.bank.accountNumber} — {m.bank.accountName}{"\n"}
+                Chi nhánh: {m.bank.branch}
+              </Text>
+            ) : null}
+            {disabled ? (
+              <Text style={styles.unavailable}>
+                Chưa cấu hình VNPay trên server.
+              </Text>
+            ) : null}
+          </TouchableOpacity>
+        );
+      })}
+
+      {selectedMethod && selectedMethod.redirect ? (
+        <Text style={styles.redirectNote}>
+          Bạn sẽ được chuyển sang cổng thanh toán VNPay trong trình duyệt.
+        </Text>
+      ) : null}
 
       <TouchableOpacity
         style={[styles.primary, paying && { opacity: 0.6 }]}
@@ -126,6 +173,7 @@ export default function PaymentScreen({ orderId, onDone }) {
       </TouchableOpacity>
 
       {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!notice && <Text style={styles.notice}>{notice}</Text>}
     </ScrollView>
   );
 }
@@ -193,6 +241,24 @@ const styles = StyleSheet.create({
     borderColor: "#2563eb",
     borderWidth: 2,
   },
+  methodDisabled: {
+    opacity: 0.6,
+    backgroundColor: "#f8fafc",
+  },
+  unavailable: {
+    color: "#b91c1c",
+    fontSize: 13,
+    marginTop: 4,
+  },
+  redirectNote: {
+    backgroundColor: "#eff6ff",
+    borderWidth: 1,
+    borderColor: "#bfdbfe",
+    color: "#1e3a8a",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
   methodLabel: {
     fontWeight: "600",
   },
@@ -220,6 +286,13 @@ const styles = StyleSheet.create({
   },
   error: {
     color: "#dc2626",
+    marginTop: 10,
+  },
+  notice: {
+    color: "#1e3a8a",
+    backgroundColor: "#eff6ff",
+    borderRadius: 10,
+    padding: 10,
     marginTop: 10,
   },
   empty: {

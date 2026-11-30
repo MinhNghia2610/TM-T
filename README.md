@@ -17,16 +17,43 @@ tmdt/
 
 **Danh mục sản phẩm:** 12 nhóm hàng (âm thanh, điện thoại, laptop, máy ảnh, đồng hồ, làm đẹp, thời trang, nhà cửa, gia dụng, thể thao, thiết bị số, gaming) + "Khác". Danh mục khai báo một lần ở `server/src/lib/danh-muc-san-pham.js`, được seed vào sản phẩm, trả về qua `/api/categories` và dùng chung cho web, mobile và module quản trị. Khi đặt hàng, danh mục được **snapshot vào từng dòng đơn** để báo cáo doanh thu vẫn đúng nếu sản phẩm bị xoá/đổi danh mục sau này.
 
-**Thanh toán:** 4 phương thức (danh mục chung ở `server/src/routes/danh-muc-thanh-toan.js`):
+**Thanh toán:** 5 phương thức (danh mục chung ở `server/src/routes/danh-muc-thanh-toan.js`):
 
 | Mã | Phương thức | Ghi chú |
 | -- | ----------- | ------- |
 | `COD` | Thanh toán khi nhận hàng | Chưa chốt tiền, đơn chuyển sang "CHỜ GIAO HÀNG" |
+| `VNPAY` | VNPay (ATM / QR / thẻ quốc tế) | **Cổng thật**: server tạo URL có chữ ký, đơn chỉ được ghi nhận đã trả khi callback hợp lệ |
 | `CASH` | Tiền mặt | Mô phỏng: luôn thành công |
 | `BANK_TRANSFER` | Chuyển khoản ngân hàng | Mô phỏng, có thông tin tài khoản nhận (VCB) |
 | `CARD` | Thẻ (Visa/Master/NapAS) | Mô phỏng cổng thanh toán |
 
-Gọi `POST /api/orders/:id/pay { method }` để trả tiền cho một đơn (chỉ chủ đơn, không thanh toán lặp — trả `409` nếu đơn đã trả). Khi gắn cổng thật (Stripe/MoMo/VNPay...), thay khối mô phỏng trong `server/src/routes/tuyen-don-hang.js` bằng lời gọi cổng.
+Gọi `POST /api/orders/:id/pay { method }` để trả tiền cho một đơn (chỉ chủ đơn, không thanh toán lặp — trả `409` nếu đơn đã trả). Với `VNPAY`, API trả `{ paymentUrl }` để client chuyển trình duyệt sang cổng; trả `503` nếu server chưa cấu hình VNPay.
+
+### Cấu hình VNPay (sandbox)
+
+Mã nguồn đã tích hợp sẵn luồng VNPay 2.1.0 (HMAC-SHA512); chỉ cần điền thông tin merchant, **không cần cài thêm thư viện**:
+
+1. Đăng ký merchant sandbox tại <https://sandbox.vnpayment.vn/devreg/> và nhận `vnp_TmnCode` + `vnp_HashSecret`.
+2. Điền vào `server/.env` (xem mẫu ở `.env.example`):
+
+   ```bash
+   VNPAY_TMN_CODE=XXXXXXXX
+   VNPAY_HASH_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   VNPAY_PAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+   VNPAY_RETURN_URL=http://localhost:3000/api/vnpay/return
+   WEB_ORIGIN=http://localhost:5173
+   ```
+
+3. Khởi động lại server. Phương thức VNPay chỉ hiện khả dụng khi đã có đủ `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`; nếu thiếu, nút bị mờ và API trả `503`.
+4. Trên trang quản trị VNPay sandbox, khai báo **IPN URL** trỏ tới `https://<tên-miền-công-khai>/api/vnpay/ipn`. IPN là kênh xác nhận chính thức (server-to-server); khi chạy localhost, VNPay không gọi được IPN nên trang Return (cũng có chữ ký và kiểm tra số tiền) sẽ cập nhật đơn — có thể dùng ngrok/cloudflared để thử IPN.
+
+Luồng xử lý:
+
+1. `POST /api/orders/:id/pay { method: "VNPAY" }` → server ký và trả URL cổng thanh toán.
+2. Khách trả tiền trên VNPay, trình duyệt quay về `VNPAY_RETURN_URL` (`/api/vnpay/return`) → server kiểm tra chữ ký + số tiền, cập nhật đơn rồi redirect sang `/payment/result?status=...` của web.
+3. VNPay gọi `GET /api/vnpay/ipn` → server xác thực, cập nhật đơn (idempotent) và trả `{RspCode:"00"}`; các mã `01` (không thấy đơn), `02` (đã xác nhận), `04` (sai số tiền), `97` (sai chữ ký) theo quy ước VNPay.
+
+Đơn VNPay lưu thêm `vnpay.transactionNo`, `vnpay.bankCode`, `vnpay.payDate` để đối soát. Số tiền gửi cổng luôn là `total × 100` và được kiểm tra lại khi callback; chữ ký sai hoặc số tiền lệch sẽ **không** đánh dấu đã trả.
 
 ## Yêu cầu
 
@@ -116,8 +143,10 @@ Web có **module quản trị riêng** tại `http://localhost:5173/admin`, tác
 | GET    | `/api/orders/:id`    | Lấy 1 đơn của mình (cho trang thanh toán) | Đăng nhập |
 | POST   | `/api/orders`        | Đặt hàng `{items:[{productId,qty}]}` | Đăng nhập |
 | GET    | `/api/orders`        | Đơn hàng của tôi               | Đăng nhập     |
-| POST   | `/api/orders/:id/pay`| Thanh toán `{method: "COD"|"CASH"|"BANK_TRANSFER"|"CARD"}` | Đăng nhập |
-| GET    | `/api/payment-methods`| Danh mục phương thức thanh toán | Không       |
+| POST   | `/api/orders/:id/pay`| Thanh toán `{method: "COD"|"VNPAY"|"CASH"|"BANK_TRANSFER"|"CARD"}`; VNPAY trả `paymentUrl` | Đăng nhập |
+| GET    | `/api/payment-methods`| Danh mục phương thức thanh toán (kèm `available`) | Không       |
+| GET    | `/api/vnpay/return`  | VNPay redirect trình duyệt về; xác thực rồi chuyển sang trang kết quả web | Không |
+| GET    | `/api/vnpay/ipn`     | VNPay gọi server-to-server để xác nhận giao dịch | Không |
 | GET    | `/api/admin/stats`   | Số liệu tổng quan              | Admin         |
 | GET    | `/api/admin/orders`  | Tất cả đơn hàng (kèm người mua)| Admin         |
 | PUT    | `/api/admin/orders/:id/status` | Cập nhật trạng thái đơn | Admin    |
@@ -134,7 +163,7 @@ Dữ liệu trả về: giá sản phẩm luôn lấy từ DB khi đặt hàng (
 ```
 server/
 ├── package.json            # chỉ 1 dependency: mongodb
-├── .env / .env.example     # PORT, MONGODB_URI, DB_NAME, TOKEN_SECRET
+├── .env / .env.example     # PORT, MONGODB_URI, DB_NAME, TOKEN_SECRET, VNPAY_*
 └── src/
     ├── may-chu.js          # entry: http server, CORS, đọc body JSON, guard token (auth/admin), điều hướng route
     ├── cau-hinh.js         # đọc .env (nạp bằng --env-file)
@@ -144,12 +173,14 @@ server/
     │   ├── http.js                   # sendJson, readBody
     │   ├── router.js                 # router mini (hỗ trợ :param)
     │   ├── danh-muc-san-pham.js      # danh mục sản phẩm dùng chung (slug, nhãn, icon)
+    │   ├── vnpay.js                  # ký URL thanh toán + xác thực callback VNPay (HMAC-SHA512)
     │   └── auth.js                   # hash mật khẩu (scrypt + timingSafeEqual) + token HMAC-SHA256 (đính role, hết hạn 7 ngày)
     └── routes/                       # các tuyến API qua tiếng Việt:
         ├── tuyen-xac-thuc.js         # đăng ký / đăng nhập
         ├── tuyen-san-pham.js         # GET công khai + POST/PUT/DELETE cho admin
-        ├── danh-muc-thanh-toan.js    # danh mục 4 phương thức (dùng chung server + client)
+        ├── danh-muc-thanh-toan.js    # danh mục 5 phương thức (dùng chung server + client)
         ├── tuyen-don-hang.js         # đặt hàng, đơn của tôi, thanh toán, danh mục phương thức
+        ├── tuyen-vnpay.js            # Return URL + IPN của VNPay (xác thực chữ ký, cập nhật đơn)
         └── tuyen-quan-tri.js         # stats, tất cả đơn, cập nhật trạng thái, danh sách người dùng, cấp quyền
 
 web/
@@ -167,7 +198,8 @@ web/
     ├── pages/              # trang khách
     │   ├── trang-san-pham.jsx              trang-chi-tiet-san-pham.jsx
     │   ├── trang-gio-hang.jsx              trang-don-hang.jsx
-    │   ├── trang-thanh-toan.jsx            # chọn phương thức + trả tiền cho 1 đơn
+    │   ├── trang-thanh-toan.jsx            # chọn phương thức; VNPay chuyển sang cổng
+    │   ├── trang-ket-qua-vnpay.jsx         # kết quả sau khi VNPay redirect về
     │   └── trang-dang-nhap.jsx
     └── admin/              # MODULE QUẢN TRỊ (riêng biệt)
         ├── khung-quan-tri.jsx       # khung + guard chỉ admin được vào
