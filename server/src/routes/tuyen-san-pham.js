@@ -122,7 +122,7 @@ module.exports.register = function register(router) {
   });
 };
 
-// ---- Các route quản trị (cần token có role "admin") ----
+// ---- Các route quản lý sản phẩm (cần token có role "admin" hoặc "staff") ----
 
 // Validate dữ liệu sản phẩm gửi lên, trả về { ok, value } hoặc { ok: false, message }
 function parseProductInput(body) {
@@ -164,7 +164,7 @@ module.exports.registerAdmin = function registerAdmin(router) {
       const result = await getDb().collection("products").insertOne(parsed.value);
       sendJson(res, 201, { product: withCategory({ _id: result.insertedId, ...parsed.value }) });
     },
-    { admin: true }
+    { staff: true }
   );
 
   // PUT /api/products/:id  { name, price, image, description?, category? }  (admin)
@@ -193,7 +193,7 @@ module.exports.registerAdmin = function registerAdmin(router) {
 
       sendJson(res, 200, { product: withCategory(product) });
     },
-    { admin: true }
+    { staff: true }
   );
 
   // DELETE /api/products/:id  (admin)
@@ -215,6 +215,6 @@ module.exports.registerAdmin = function registerAdmin(router) {
 
       sendJson(res, 200, { message: "Đã xoá sản phẩm" });
     },
-    { admin: true }
+    { staff: true }
   );
 };

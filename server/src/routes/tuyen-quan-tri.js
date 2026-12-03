@@ -1,4 +1,4 @@
-// Các API của module quản trị: tất cả đều yêu cầu role "admin" (kiểm tra ở may-chu.js)
+// Các API quản lý: route theo nhân viên cho phép cả admin và staff; quyền người dùng chỉ dành cho admin.
 const { ObjectId } = require("mongodb");
 const { getDb } = require("../co-so-du-lieu");
 const { sendJson } = require("../lib/http");
@@ -14,7 +14,7 @@ const ADMIN_ORDER_STATUSES = [
   "ĐÃ HUỶ",
 ];
 
-const USER_ROLES = ["user", "admin"];
+const USER_ROLES = ["user", "staff", "admin"];
 
 module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
   // GET /api/admin/stats  — số liệu tổng quan cho dashboard
@@ -209,7 +209,7 @@ module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
         },
       });
     },
-    { admin: true }
+    { staff: true }
   );
 
   // GET /api/admin/orders  — tất cả đơn hàng, kèm tên/email người mua
@@ -247,10 +247,10 @@ module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
 
       sendJson(res, 200, { orders: result });
     },
-    { admin: true }
+    { staff: true }
   );
 
-  // PUT /api/admin/orders/:id/status  { status }  — quản trị viên cập nhật trạng thái
+  // PUT /api/admin/orders/:id/status  { status }  — admin hoặc nhân viên cập nhật trạng thái
   router.add(
     "PUT",
     "/api/admin/orders/:id/status",
@@ -278,7 +278,7 @@ module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
 
       sendJson(res, 200, { order: { ...order, _id: String(order._id) } });
     },
-    { admin: true }
+    { staff: true }
   );
 
   // GET /api/admin/users  — danh sách người dùng (không trả mật khẩu)
@@ -294,7 +294,62 @@ module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
 
       sendJson(res, 200, { users: users.map((u) => ({ ...u, _id: String(u._id) })) });
     },
-    { admin: true }
+    { staff: true }
+  );
+
+  // GET /api/admin/users/:id — thông tin tài khoản và tóm tắt đơn hàng
+  router.add(
+    "GET",
+    "/api/admin/users/:id",
+    async ({ res, params }) => {
+      if (!ObjectId.isValid(params.id)) {
+        return sendJson(res, 400, { message: "Id người dùng không hợp lệ" });
+      }
+
+      const db = getDb();
+      const user = await db
+        .collection("users")
+        .findOne({ _id: new ObjectId(params.id) }, { projection: { passwordHash: 0 } });
+      if (!user) {
+        return sendJson(res, 404, { message: "Không tìm thấy người dùng" });
+      }
+
+      const userId = String(user._id);
+      const [orders, orderTotals] = await Promise.all([
+        db
+          .collection("orders")
+          .find(
+            { userId },
+            { projection: { total: 1, status: 1, paid: 1, createdAt: 1, paymentMethod: 1 } }
+          )
+          .sort({ createdAt: -1 })
+          .limit(10)
+          .toArray(),
+        db
+          .collection("orders")
+          .aggregate([
+            { $match: { userId } },
+            {
+              $group: {
+                _id: null,
+                totalOrders: { $sum: 1 },
+                paidOrders: { $sum: { $cond: ["$paid", 1, 0] } },
+                totalSpent: {
+                  $sum: { $cond: ["$paid", { $ifNull: ["$total", 0] }, 0] },
+                },
+              },
+            },
+          ])
+          .toArray(),
+      ]);
+
+      sendJson(res, 200, {
+        user: { ...user, _id: userId },
+        orderStats: orderTotals[0] || { totalOrders: 0, paidOrders: 0, totalSpent: 0 },
+        orders: orders.map((order) => ({ ...order, _id: String(order._id) })),
+      });
+    },
+    { staff: true }
   );
 
   // PUT /api/admin/users/:id/role  { role: "user" | "admin" }  — gán/thu hồi quyền
@@ -333,6 +388,30 @@ module.exports.registerAdminRoutes = function registerAdminRoutes(router) {
       }
 
       sendJson(res, 200, { user: { ...updated, _id: String(updated._id) } });
+    },
+    { admin: true }
+  );
+
+  // DELETE /api/admin/users/:id — xoá tài khoản, giữ nguyên lịch sử đơn hàng
+  router.add(
+    "DELETE",
+    "/api/admin/users/:id",
+    async ({ res, params, user }) => {
+      if (!ObjectId.isValid(params.id)) {
+        return sendJson(res, 400, { message: "Id người dùng không hợp lệ" });
+      }
+      if (String(user.userId) === params.id) {
+        return sendJson(res, 400, { message: "Không thể xoá tài khoản đang đăng nhập" });
+      }
+
+      const result = await getDb()
+        .collection("users")
+        .deleteOne({ _id: new ObjectId(params.id) });
+      if (!result.deletedCount) {
+        return sendJson(res, 404, { message: "Không tìm thấy người dùng" });
+      }
+
+      sendJson(res, 200, { message: "Đã xoá người dùng" });
     },
     { admin: true }
   );

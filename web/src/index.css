@@ -772,9 +772,76 @@ button.outline:hover {
   color: #15803d;
 }
 
+.role-badge.role-staff {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.user-admin-actions select {
+  min-width: 128px;
+  padding: 7px 8px;
+  border: 1px solid #d0d4dc;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+}
+
 .admin-self-note {
   color: #94a3b8;
   font-size: 13px;
+}
+
+.user-admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.user-detail-panel {
+  margin: 16px 0;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.user-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.user-detail-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.user-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.user-detail-grid div {
+  min-width: 0;
+}
+
+.user-detail-grid dt {
+  color: #666;
+  font-size: 13px;
+}
+
+.user-detail-grid dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.user-detail-panel h3 {
+  margin: 16px 0 10px;
+  font-size: 15px;
 }
 
 .notice {

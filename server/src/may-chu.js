@@ -51,10 +51,9 @@ const server = http.createServer(async (req, res) => {
       body = parsed;
     }
 
-    // Nếu route yêu cầu đăng nhập -> kiểm tra header Authorization: Bearer <token>
-    // opts.admin = true -> ngoài việc đăng nhập, user phải có role "admin"
+    // opts.admin chỉ dành cho quản trị viên; opts.staff cho phép cả quản trị viên và nhân viên.
     let user = null;
-    if (match.opts.auth || match.opts.admin) {
+    if (match.opts.auth || match.opts.admin || match.opts.staff) {
       const header = req.headers.authorization || "";
       const token = header.startsWith("Bearer ") ? header.slice(7) : "";
       const payload = token ? verifyToken(token, config.tokenSecret) : null;
@@ -63,6 +62,9 @@ const server = http.createServer(async (req, res) => {
       }
       if (match.opts.admin && payload.role !== "admin") {
         return sendJson(res, 403, { message: "Chỉ quản trị viên mới có quyền này" });
+      }
+      if (match.opts.staff && !["admin", "staff"].includes(payload.role)) {
+        return sendJson(res, 403, { message: "Chỉ quản trị viên hoặc nhân viên mới có quyền này" });
       }
       user = payload;
     }

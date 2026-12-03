@@ -1,15 +1,16 @@
 import { NavLink, Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../xac-thuc.jsx";
 
-// Khung của module quản trị: thanh điều hướng riêng + chặn người không phải admin.
+// Khung quản lý: admin và nhân viên có thể vào; API giới hạn từng quyền riêng.
 // Mọi trang con (tổng quan, sản phẩm, đơn hàng, người dùng) nằm dưới route /admin/*.
 export default function AdminLayout() {
   const { user } = useAuth();
 
-  // Không phải admin (hoặc chưa đăng nhập) -> về trang chủ; server cũng kiểm tra lại
-  if (!user || user.role !== "admin") {
+  // Khách hàng hoặc chưa đăng nhập -> về trang chủ; server cũng kiểm tra lại quyền.
+  if (!user || !["admin", "staff"].includes(user.role)) {
     return <Navigate to="/" replace />;
   }
+  const isAdmin = user.role === "admin";
 
   const links = [
     { to: "/admin", end: true, label: "Tổng quan" },
@@ -22,7 +23,7 @@ export default function AdminLayout() {
     <div className="admin-shell">
       <aside className="admin-side">
         <div className="admin-side-head">
-          <div className="admin-side-title">Module quản trị</div>
+          <div className="admin-side-title">{isAdmin ? "Module quản trị" : "Khu vực nhân viên"}</div>
           <div className="admin-side-user">{user.email}</div>
         </div>
         <nav className="admin-side-nav">

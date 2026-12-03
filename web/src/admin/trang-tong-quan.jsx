@@ -56,7 +56,7 @@ export default function Dashboard() {
   const actions = [
     { to: "/admin/products", label: "Thêm sản phẩm", hint: "Tạo mới hoặc sửa sản phẩm" },
     { to: "/admin/orders", label: "Xử lý đơn hàng", hint: "Cập nhật trạng thái giao hàng" },
-    { to: "/admin/users", label: "Quản lý người dùng", hint: "Cấp hoặc thu hồi quyền admin" },
+    { to: "/admin/users", label: "Quản lý người dùng", hint: "Xem thông tin, cấp quyền hoặc xoá tài khoản" },
   ];
 
   return (

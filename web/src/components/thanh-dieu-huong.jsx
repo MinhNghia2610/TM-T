@@ -35,7 +35,9 @@ export default function Navbar() {
         <Link to="/">Sản phẩm</Link>
         <Link to="/cart">Giỏ hàng ({items.length})</Link>
         <Link to="/orders">Đơn của tôi</Link>
-        {user?.role === "admin" && <Link to="/admin">Quản trị</Link>}
+        {["admin", "staff"].includes(user?.role) && (
+          <Link to="/admin">{user.role === "admin" ? "Quản trị" : "Nhân viên"}</Link>
+        )}
         {user ? (
           <>
             <span className="user-name">Xin chào, {user.name}</span>

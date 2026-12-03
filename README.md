@@ -113,20 +113,21 @@ hoặc sửa giá trị mặc định trong `mobile/src/api.js`:
 | `lan@tmdt.vn`   | `lan123`   | `user` (khách hàng) |
 | `user01@tmdt.vn` … `user50@tmdt.vn` | `user123` | `user` (50 khách hàng bổ sung) |
 
-Đây là **danh sách quyền gốc chuẩn** của hệ thống: chỉ `admin@tmdt.vn` là admin, các tài khoản còn lại đều là khách hàng. Đổi quyền sau đó bằng trang "Người dùng" của module quản trị.
+Đây là **danh sách quyền gốc chuẩn** của hệ thống: chỉ `admin@tmdt.vn` là admin, các tài khoản còn lại đều là khách hàng. Quản trị viên có thể cấp quyền `staff` cho nhân viên trong trang "Người dùng".
 
 ## Module quản trị (web)
 
-Web có **module quản trị riêng** tại `http://localhost:5173/admin`, tách bạch hoàn toàn khỏi giao diện khách hàng (khung riêng, thanh điều hướng riêng; chỉ hiện link "Quản trị" trên navbar cho tài khoản `role: "admin"`).
+Web có **module quản lý riêng** tại `http://localhost:5173/admin`, tách bạch hoàn toàn khỏi giao diện khách hàng. Quản trị viên (`admin`) và nhân viên (`staff`) đều có thể mở khu vực này.
 
 | Trang | Đường dẫn | Chức năng |
 | ----- | --------- | --------- |
-| Tổng quan  | `/admin`         | Số liệu, doanh thu 7 ngày, doanh thu theo danh mục, đơn theo trạng thái, top 5 sản phẩm và 6 đơn gần nhất |
-| Sản phẩm   | `/admin/products`| Thêm / sửa / xoá sản phẩm, gán danh mục, tìm kiếm và lọc theo danh mục |
-| Đơn hàng   | `/admin/orders`  | Xem tất cả đơn của mọi người, lọc trạng thái / tìm kiếm; bộ lọc nằm trên URL (`?status=`, `?q=`) để dashboard link thẳng tới |
-| Người dùng | `/admin/users`   | Danh sách tài khoản, cấp / thu hồi quyền admin (không thể tự đổi quyền của mình) |
+| Tổng quan  | `/admin`         | Admin và nhân viên xem số liệu, doanh thu, đơn theo trạng thái và sản phẩm bán chạy |
+| Sản phẩm   | `/admin/products`| Admin và nhân viên thêm / sửa / xoá sản phẩm, gán danh mục, tìm kiếm và lọc |
+| Đơn hàng   | `/admin/orders`  | Admin và nhân viên xem đơn, lọc và cập nhật trạng thái |
+| Người dùng | `/admin/users`   | Admin quản lý quyền và xoá tài khoản; nhân viên chỉ xem danh sách, thông tin và đơn hàng gần đây. Xoá tài khoản không xoá lịch sử đơn |
 
-- Guard nằm ở `web/src/admin/khung-quan-tri.jsx`: người không phải admin sẽ bị đưa về trang chủ; server cũng kiểm tra lại role trong token (mọi route `/api/admin/*` trả `401` nếu chưa đăng nhập, `403` nếu không phải admin — kiểm tra hai lớp).
+- Nhân viên không thể đổi quyền hoặc xoá tài khoản; server từ chối các API này kể cả khi gọi trực tiếp. Admin cũng không thể tự đổi quyền hoặc tự xoá tài khoản.
+- Guard giao diện nằm ở `web/src/admin/khung-quan-tri.jsx`; server kiểm tra quyền theo từng API (`401` nếu chưa đăng nhập, `403` nếu không đủ quyền).
 - Server các API trả 404 khi không tìm thấy đối tượng, 400 khi trạng thái / quyền / dữ liệu không hợp lệ.
 - Role nằm trong token nên sau khi thay đổi quyền, người dùng đó cần **đăng nhập lại**.
 
@@ -147,14 +148,16 @@ Web có **module quản trị riêng** tại `http://localhost:5173/admin`, tác
 | GET    | `/api/payment-methods`| Danh mục phương thức thanh toán (kèm `available`) | Không       |
 | GET    | `/api/vnpay/return`  | VNPay redirect trình duyệt về; xác thực rồi chuyển sang trang kết quả web | Không |
 | GET    | `/api/vnpay/ipn`     | VNPay gọi server-to-server để xác nhận giao dịch | Không |
-| GET    | `/api/admin/stats`   | Số liệu tổng quan              | Admin         |
-| GET    | `/api/admin/orders`  | Tất cả đơn hàng (kèm người mua)| Admin         |
-| PUT    | `/api/admin/orders/:id/status` | Cập nhật trạng thái đơn | Admin    |
-| GET    | `/api/admin/users`   | Danh sách người dùng           | Admin         |
-| PUT    | `/api/admin/users/:id/role` | Gán / thu hồi quyền admin | Admin      |
-| POST   | `/api/products`      | Thêm sản phẩm (validate giá, URL ảnh, danh mục) | Admin |
-| PUT    | `/api/products/:id`  | Sửa sản phẩm                   | Admin         |
-| DELETE | `/api/products/:id`  | Xoá sản phẩm                   | Admin         |
+| GET    | `/api/admin/stats`   | Số liệu tổng quan              | Admin, nhân viên |
+| GET    | `/api/admin/orders`  | Tất cả đơn hàng (kèm người mua)| Admin, nhân viên |
+| PUT    | `/api/admin/orders/:id/status` | Cập nhật trạng thái đơn | Admin, nhân viên |
+| GET    | `/api/admin/users`   | Danh sách người dùng           | Admin, nhân viên |
+| GET    | `/api/admin/users/:id` | Thông tin người dùng và đơn hàng gần đây | Admin, nhân viên |
+| PUT    | `/api/admin/users/:id/role` | Gán quyền user / staff / admin | Admin |
+| DELETE | `/api/admin/users/:id` | Xoá tài khoản, giữ nguyên lịch sử đơn | Admin |
+| POST   | `/api/products`      | Thêm sản phẩm (validate giá, URL ảnh, danh mục) | Admin, nhân viên |
+| PUT    | `/api/products/:id`  | Sửa sản phẩm                   | Admin, nhân viên |
+| DELETE | `/api/products/:id`  | Xoá sản phẩm                   | Admin, nhân viên |
 
 Dữ liệu trả về: giá sản phẩm luôn lấy từ DB khi đặt hàng (không tin client); đơn của riêng mình (lọc theo `userId`); route `/api/orders/:id` chỉ chủ đơn xem được.
 
